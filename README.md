@@ -37,7 +37,7 @@ The sidebar searches the library and filters it. The main area groups games by l
 
 - **Search** matches a game’s name, tags, and location.
 - **Tag** lists every tag on the sheet plus the ones the app adds itself: a friend’s place, `willing to sell`, and `unplayed`. **Untagged** shows games with none of those.
-- Location links jump to that section. Empty sections stay hidden.
+- Location links jump to that section. Empty sections stay hidden. Beside each location, **name**, **rating**, and **tags** sort that section. **tags** shows up only when the section has tags, and it orders every game by its tags, including games with none. The first press sorts ascending, the second reverses it, and the third clears the sort.
 - **Add game** writes a new row. Type at least two letters in the name field to pick a title from the catalog. Only the name is filled in. Rating, tag, location, played, and willing to sell stay yours.
 - Click a card to open it. **Edit** on the card opens the same dialog ready to change. Save writes the row back to the sheet. Delete removes that row.
 - **Played** and **Willing to sell** are Yes, No, or blank.

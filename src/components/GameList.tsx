@@ -1,11 +1,28 @@
+import { useState } from "react";
 import { GameCard } from "./GameCard.tsx";
 import { gameKey } from "../lib/gameFunctions.ts";
 import {
+  groupHasTags,
+  nextSectionSort,
   sectionId,
+  sortLocationGames,
   type ColumnRoles,
   type LocationGroup,
+  type SectionSort,
+  type SortKey,
 } from "../lib/games.ts";
 import type { Game } from "../types.ts";
+
+const SORTS: { key: SortKey; label: string }[] = [
+  { key: "name", label: "name" },
+  { key: "rating", label: "rating" },
+  { key: "tags", label: "tags" },
+];
+
+function sortMark(sort: SectionSort | null, key: SortKey): string {
+  if (!sort || sort.key !== key) return "↑↓";
+  return sort.dir === "asc" ? "↑" : "↓";
+}
 
 type GameListProps = {
   status: "loading" | "ready" | "error";
@@ -18,6 +35,43 @@ type GameListProps = {
   onEdit: (game: Game, index: number) => void;
 };
 
+function SortPills({
+  title,
+  sort,
+  showTags,
+  onSort,
+}: {
+  title: string;
+  sort: SectionSort | null;
+  showTags: boolean;
+  onSort: (key: SortKey) => void;
+}) {
+  return (
+    <div className="section-sort" role="group" aria-label={`Sort ${title}`}>
+      {SORTS.map((item) => {
+        if (item.key === "tags" && !showTags) return null;
+        const pressed = sort?.key === item.key;
+        const dir = pressed ? (sort.dir === "asc" ? "ascending" : "descending") : "";
+        return (
+          <button
+            key={item.key}
+            type="button"
+            className="sort-pill"
+            aria-pressed={pressed}
+            aria-label={
+              pressed ? `Sort ${title} by ${item.label}, ${dir}` : `Sort ${title} by ${item.label}`
+            }
+            onClick={() => onSort(item.key)}
+          >
+            {item.label}
+            <span aria-hidden="true">{sortMark(sort, item.key)}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 export function GameList({
   status,
   hasGames,
@@ -28,6 +82,8 @@ export function GameList({
   onOpen,
   onEdit,
 }: GameListProps) {
+  const [sorts, setSorts] = useState<Record<string, SectionSort | null>>({});
+
   if (status === "loading") {
     return (
       <ul className="grid" aria-hidden="true">
@@ -59,6 +115,14 @@ export function GameList({
     <div className="sections">
       {groups.map((group) => {
         const headingId = sectionId(group.title);
+        const sort = sorts[group.title] ?? null;
+        const showTags = groupHasTags(group.games, columns, roles);
+        const ordered = sortLocationGames(
+          group.games,
+          sort?.key === "tags" && !showTags ? null : sort,
+          columns,
+          roles,
+        );
         return (
           <section
             key={group.title}
@@ -66,11 +130,24 @@ export function GameList({
             aria-labelledby={headingId}
           >
             <div className="section-head">
-              <h2 id={headingId}>{group.title}</h2>
+              <div className="section-title">
+                <h2 id={headingId}>{group.title}</h2>
+                <SortPills
+                  title={group.title}
+                  sort={sort?.key === "tags" && !showTags ? null : sort}
+                  showTags={showTags}
+                  onSort={(key) =>
+                    setSorts((current) => ({
+                      ...current,
+                      [group.title]: nextSectionSort(current[group.title] ?? null, key),
+                    }))
+                  }
+                />
+              </div>
               <p>{group.games.length}</p>
             </div>
             <ul className="grid">
-              {group.games.map((game) => {
+              {ordered.map((game) => {
                 const index = indexOfGame.get(game) ?? -1;
                 return (
                   <GameCard

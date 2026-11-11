@@ -242,6 +242,104 @@ export function titleOf(game: Game, roles: ColumnRoles): string {
   return game.id ? `Game ${game.id}` : "Untitled game";
 }
 
+export type SortKey = "name" | "rating" | "tags";
+export type SortDir = "asc" | "desc";
+export type SectionSort = { key: SortKey; dir: SortDir };
+
+export function nextSectionSort(
+  current: SectionSort | null,
+  key: SortKey,
+): SectionSort | null {
+  if (!current || current.key !== key) return { key, dir: "asc" };
+  if (current.dir === "asc") return { key, dir: "desc" };
+  return null;
+}
+
+function byName(a: Game, b: Game, roles: ColumnRoles): number {
+  return titleOf(a, roles).localeCompare(titleOf(b, roles), undefined, {
+    sensitivity: "base",
+    numeric: true,
+  });
+}
+
+function ratingValue(game: Game, columns: string[]): number | null {
+  const column = columnNamed(columns, "rating");
+  if (!column) return null;
+  const text = textOf(game[column]).trim();
+  if (!text) return null;
+  const value = Number(text);
+  return Number.isFinite(value) ? value : null;
+}
+
+function shownRating(
+  game: Game,
+  columns: string[],
+  roles: ColumnRoles,
+): number | null {
+  const hidden = pillsFor(game, columns, roles).some(
+    (pill) =>
+      pill.toLowerCase() === "unplayed" || pill.toLowerCase() === "preordered",
+  );
+  if (hidden) return null;
+  return ratingValue(game, columns);
+}
+
+function tagSortKey(
+  game: Game,
+  columns: string[],
+  roles: ColumnRoles,
+): string {
+  const pills = pillsFor(game, columns, roles);
+  if (pills.length === 0) return "";
+  return [...pills]
+    .sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" }))
+    .join("\u0000");
+}
+
+export function groupHasTags(
+  games: Game[],
+  columns: string[],
+  roles: ColumnRoles,
+): boolean {
+  return games.some((game) => pillsFor(game, columns, roles).length > 0);
+}
+
+export function sortLocationGames(
+  games: Game[],
+  sort: SectionSort | null,
+  columns: string[],
+  roles: ColumnRoles,
+): Game[] {
+  const copy = [...games];
+  const name = (a: Game, b: Game) => byName(a, b, roles);
+  if (!sort || sort.key === "name") {
+    copy.sort((a, b) => {
+      const cmp = name(a, b);
+      return !sort || sort.dir === "asc" ? cmp : -cmp;
+    });
+    return copy;
+  }
+  if (sort.key === "rating") {
+    copy.sort((a, b) => {
+      const left = shownRating(a, columns, roles);
+      const right = shownRating(b, columns, roles);
+      if (left === null && right === null) return name(a, b);
+      if (left === null) return 1;
+      if (right === null) return -1;
+      const cmp = left - right;
+      return (sort.dir === "asc" ? cmp : -cmp) || name(a, b);
+    });
+    return copy;
+  }
+  copy.sort((a, b) => {
+    const left = tagSortKey(a, columns, roles);
+    const right = tagSortKey(b, columns, roles);
+    const cmp = left.localeCompare(right, undefined, { sensitivity: "base" });
+    return (sort.dir === "asc" ? cmp : -cmp) || name(a, b);
+  });
+  return copy;
+}
+
 export function pillsFor(
   game: Game,
   columns: string[],
