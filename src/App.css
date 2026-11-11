@@ -219,8 +219,8 @@
 }
 
 :root[data-view="list"] .grid {
-  grid-template-columns: 1fr;
-  gap: 0.5rem;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem 0.75rem;
 }
 
 :root[data-view="list"] .game-card {
@@ -240,7 +240,8 @@
 }
 
 :root[data-view="list"] .card-title {
-  /* flex: 1 1 12rem; */
+  min-width: 0;
+  overflow-wrap: anywhere;
   font-size: 1rem;
 }
 
@@ -442,6 +443,12 @@
 .form-error {
   color: var(--danger);
   font-size: 0.8125rem;
+}
+
+@media (max-width: 720px) {
+  :root[data-view="list"] .grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 @media (max-width: 640px) {
