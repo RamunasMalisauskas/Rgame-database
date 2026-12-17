@@ -279,6 +279,44 @@ export function combinedGroup(
   return members.length > 0 ? members : [game];
 }
 
+export function planBox(
+  current: Game,
+  memberIds: string[],
+  games: Game[],
+  roles: ColumnRoles,
+): { memberIds: string[]; mainId: string; dropIds: string[] } {
+  const selected = new Map<string, Game>();
+  if (current.id) selected.set(current.id, current);
+  for (const id of memberIds) {
+    const found = games.find((game) => game.id === id);
+    if (found?.id) selected.set(found.id, found);
+  }
+  const removed = new Set(
+    combinedGroup(current, games, roles)
+      .map((game) => game.id)
+      .filter((id) => id && !selected.has(id)),
+  );
+  const merged = new Map<string, Game>();
+  const touched = new Map<string, Game>();
+  for (const game of selected.values()) {
+    for (const member of combinedGroup(game, games, roles)) {
+      if (!member.id) continue;
+      touched.set(member.id, member);
+      if (removed.has(member.id)) continue;
+      merged.set(member.id, member);
+    }
+  }
+  const members = [...merged.values()];
+  const main = members.length >= 2 ? oldestGame(members, roles) : null;
+  return {
+    memberIds: main ? members.map((game) => game.id) : [],
+    mainId: main?.id ?? "",
+    dropIds: [...touched.keys()].filter(
+      (id) => id !== current.id && !merged.has(id),
+    ),
+  };
+}
+
 function publishedYear(game: Game, roles: ColumnRoles): number | null {
   const matches = [...titleOf(game, roles).matchAll(/\((\d{1,4})\)/g)];
   if (matches.length === 0) return null;

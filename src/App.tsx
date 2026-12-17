@@ -211,6 +211,7 @@ function App() {
           }
           mode={panel.mode === "create" ? "create" : panel.mode}
           game={selected}
+          games={games}
           columns={columns}
           roles={roles}
           tags={sheetTags}
@@ -225,8 +226,10 @@ function App() {
               setPanel({ mode: "edit", key: panel.key });
           }}
           onSaveTag={(nextTag) => void saveTag(nextTag, games, roles, store)}
-          onSave={(draft) => void saveGame(draft, store)}
-          onDelete={() => void removeGame(store)}
+          onSave={(draft, memberIds) =>
+            void saveGame(draft, memberIds, games, roles, store)
+          }
+          onDelete={() => void removeGame(games, roles, store)}
         />
       ) : null}
 

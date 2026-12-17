@@ -1,7 +1,9 @@
 import { useEffect, useId, useState, type FormEvent } from 'react'
 import { NameSuggest } from './NameSuggest.tsx'
 import {
+  combinedGroup,
   combinedLinkOf,
+  compareGameAge,
   draftFromGame,
   emptyDraft,
   formatCell,
@@ -10,6 +12,7 @@ import {
   isYesNoColumn,
   labelFor,
   locationChoices,
+  oldestGame,
   tagsWithCombined,
   textOf,
   titleOf,
@@ -25,6 +28,7 @@ export type DialogMode = 'detail' | 'edit' | 'create'
 type GameDialogProps = {
   mode: DialogMode
   game: Game | null
+  games: Game[]
   columns: string[]
   roles: ColumnRoles
   tags: string[]
@@ -34,13 +38,14 @@ type GameDialogProps = {
   onClose: () => void
   onEdit: () => void
   onSaveTag: (tag: string) => void
-  onSave: (draft: Record<string, string>) => void
+  onSave: (draft: Record<string, string>, memberIds: string[]) => void
   onDelete: () => void
 }
 
 export function GameDialog({
   mode,
   game,
+  games,
   columns,
   roles,
   tags,
@@ -63,6 +68,12 @@ export function GameDialog({
   const [combinedLink, setCombinedLink] = useState<string | null>(() =>
     roles.tag && game ? combinedLinkOf(textOf(game[roles.tag])) : null,
   )
+  const [memberIds, setMemberIds] = useState<string[]>(() => {
+    if (mode !== 'edit' || !game) return []
+    return combinedGroup(game, games, roles)
+      .map((item) => item.id)
+      .filter((id) => id && id !== game.id)
+  })
   const [tagValue, setTagValue] = useState(() =>
     roles.tag && game ? userTagText(textOf(game[roles.tag])) : '',
   )
@@ -81,6 +92,17 @@ export function GameDialog({
   const title = mode === 'create' ? 'Add a game' : game ? titleOf(game, roles) : 'Game'
   const savedTag = roles.tag && game ? userTagText(textOf(game[roles.tag])) : ''
   const canIdentify = Boolean(game?.id)
+  const chosen = new Set(memberIds)
+  const listed = memberIds
+    .map((id) => games.find((item) => item.id === id))
+    .filter((item): item is Game => Boolean(item))
+    .sort((a, b) => compareGameAge(a, b, roles))
+  const roster = game ? [game, ...listed.filter((item) => item.id !== game.id)] : listed
+  const mainGame = roster.length >= 2 ? oldestGame(roster, roles) : null
+  const available = games
+    .filter((item) => item.id && item.id !== game?.id && !chosen.has(item.id))
+    .map((item) => ({ id: item.id, title: titleOf(item, roles) }))
+    .sort((a, b) => a.title.localeCompare(b.title, undefined, { sensitivity: 'base', numeric: true }))
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -95,9 +117,8 @@ export function GameDialog({
     }
     const payload: Record<string, string> = {}
     for (const column of fields) payload[column] = draft[column] ?? ''
-    if (roles.tag) payload[roles.tag] = tagsWithCombined(payload[roles.tag] ?? '', combinedLink)
     setFormError('')
-    onSave(payload)
+    onSave(payload, mode === 'edit' ? memberIds : [])
   }
 
   return (
@@ -258,20 +279,63 @@ export function GameDialog({
                 )}
               </label>
             ))}
-            {mode === 'edit' && combinedLink !== null ? (
-              <p className="tag-pills">
-                <span className="tag-pill">
-                  Combined
-                  <button
-                    type="button"
-                    aria-label="Remove Combined"
-                    disabled={busy}
-                    onClick={() => setCombinedLink(null)}
+            {mode === 'edit' && roles.tag ? (
+              <div className="field">
+                <label>
+                  <span>Combine with</span>
+                  <select
+                    value=""
+                    disabled={busy || !canIdentify || available.length === 0}
+                    onChange={(event) => {
+                      const id = event.target.value
+                      if (!id) return
+                      const found = games.find((item) => item.id === id)
+                      const extras = found
+                        ? combinedGroup(found, games, roles)
+                            .map((item) => item.id)
+                            .filter((itemId) => itemId && itemId !== game?.id)
+                        : [id]
+                      setMemberIds((current) => {
+                        const next = [...current]
+                        for (const extra of extras) {
+                          if (!next.includes(extra)) next.push(extra)
+                        }
+                        return next
+                      })
+                    }}
                   >
-                    ×
-                  </button>
-                </span>
-              </p>
+                    <option value="">{available.length === 0 ? 'No other games' : 'Add a game'}</option>
+                    {available.map((item) => (
+                      <option key={item.id} value={item.id}>{item.title}</option>
+                    ))}
+                  </select>
+                </label>
+                {listed.length > 0 ? (
+                  <ul className="combine-list">
+                    {listed.map((item) => (
+                      <li key={item.id}>
+                        <span>
+                          {titleOf(item, roles)}
+                          {mainGame?.id === item.id ? <em className="combine-main">main</em> : null}
+                        </span>
+                        <button
+                          type="button"
+                          className="btn secondary sm"
+                          disabled={busy}
+                          onClick={() => setMemberIds((current) => current.filter((id) => id !== item.id))}
+                        >
+                          Remove
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+                <p className="hint">
+                  {mainGame
+                    ? `Main game: ${titleOf(mainGame, roles)}. It is the oldest. Ratings and other tags stay as they are, and the games move together.`
+                    : 'Add every game that should travel with this one. The oldest becomes the main game. Ratings and other tags stay as they are, and each game gains a Combined tag.'}
+                </p>
+              </div>
             ) : null}
             {formError ? <p className="form-error" role="alert">{formError}</p> : null}
             {error ? <p className="form-error" role="alert">{error}</p> : null}

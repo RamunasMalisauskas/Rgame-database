@@ -12,7 +12,9 @@ import {
   combinedLinkOf,
   isPreordered,
   locationSection,
+  oldestGame,
   patchForLocation,
+  planBox,
   sectionForGame,
   splitTags,
   tagsWithCombined,
@@ -108,7 +110,39 @@ export async function saveTag(
   }
 }
 
-export async function saveGame(draft: Record<string, string>, store: GameStore): Promise<void> {
+async function syncMember(
+  game: Game,
+  linkedTo: string,
+  moveTo: string | null,
+  roles: ColumnRoles,
+  store: Pick<GameStore, 'setGames'>,
+): Promise<void> {
+  const tagColumn = roles.tag
+  if (!tagColumn || !game.id) return
+  const patch: Record<string, string> = {}
+  const nextTag = tagsWithCombined(textOf(game[tagColumn]), linkedTo || null)
+  if (splitTags(nextTag).join(', ') !== splitTags(textOf(game[tagColumn])).join(', ')) {
+    patch[tagColumn] = nextTag
+  }
+  if (
+    moveTo !== null &&
+    roles.location &&
+    textOf(game[roles.location]).trim() !== moveTo.trim()
+  ) {
+    patch[roles.location] = moveTo
+  }
+  if (Object.keys(patch).length === 0) return
+  const saved = await updateGame(game.id, patch, game)
+  store.setGames((current) => replaceGame(current, saved))
+}
+
+export async function saveGame(
+  draft: Record<string, string>,
+  memberIds: string[],
+  games: Game[],
+  roles: ColumnRoles,
+  store: GameStore,
+): Promise<void> {
   store.setBusy(true)
   store.setWriteError('')
   try {
@@ -123,9 +157,30 @@ export async function saveGame(draft: Record<string, string>, store: GameStore):
       store.setPanel(created.id ? { mode: 'detail', key: `id:${created.id}` } : { mode: 'closed' })
       return
     }
-    if (store.selected?.id) {
-      const saved = await updateGame(store.selected.id, draft, store.selected)
-      store.setGames((current) => replaceGame(current, saved))
+    const current = store.selected
+    if (current?.id) {
+      const plan = planBox(current, memberIds, games, roles)
+      const byId = new Map(games.filter((game) => game.id).map((game) => [game.id, game]))
+      const nextDraft = { ...draft }
+      if (roles.tag) nextDraft[roles.tag] = tagsWithCombined(draft[roles.tag] ?? '', plan.mainId || null)
+      const saved = await updateGame(current.id, nextDraft, current)
+      store.setGames((currentGames) => replaceGame(currentGames, saved))
+
+      const locationColumn = roles.location
+      const moveTo =
+        locationColumn &&
+        textOf(current[locationColumn]).trim() !== (nextDraft[locationColumn] ?? '').trim()
+          ? (nextDraft[locationColumn] ?? '')
+          : null
+      for (const id of plan.memberIds) {
+        if (id === current.id) continue
+        const member = byId.get(id)
+        if (member) await syncMember(member, plan.mainId, moveTo, roles, store)
+      }
+      for (const id of plan.dropIds) {
+        const member = byId.get(id)
+        if (member) await syncMember(member, '', null, roles, store)
+      }
       store.setPanel({ mode: 'detail', key: `id:${saved.id}` })
     }
   } catch (error) {
@@ -234,14 +289,29 @@ export async function moveBox(
   }
 }
 
-export async function removeGame(store: GameStore): Promise<void> {
+export async function removeGame(
+  games: Game[],
+  roles: ColumnRoles,
+  store: GameStore,
+): Promise<void> {
   if (!store.selected?.id) return
   const id = store.selected.id
+  const remaining = combinedGroup(store.selected, games, roles).filter(
+    (game) => game.id && game.id !== id,
+  )
   store.setBusy(true)
   store.setWriteError('')
   try {
     await deleteGame(id)
     store.setGames((current) => current.filter((game) => game.id !== id))
+    if (remaining.length >= 2) {
+      const main = oldestGame(remaining, roles)
+      if (main) {
+        for (const member of remaining) await syncMember(member, main.id, null, roles, store)
+      }
+    } else if (remaining.length === 1 && remaining[0]) {
+      await syncMember(remaining[0], '', null, roles, store)
+    }
     store.setPanel({ mode: 'closed' })
   } catch (error) {
     store.setWriteError(explainWriteError('delete', error))
