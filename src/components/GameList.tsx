@@ -1,5 +1,7 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { GameCard } from "./GameCard.tsx";
+import { SortPills } from "./SortPills.tsx";
+import { useAlignBoxColumns } from "../lib/alignColumns.ts";
 import { gameKey } from "../lib/gameFunctions.ts";
 import {
   boxFor,
@@ -14,17 +16,6 @@ import {
 } from "../lib/games.ts";
 import type { Game } from "../types.ts";
 
-const SORTS: { key: SortKey; label: string }[] = [
-  { key: "name", label: "name" },
-  { key: "rating", label: "rating" },
-  { key: "tags", label: "tags" },
-];
-
-function sortMark(sort: SectionSort | null, key: SortKey): string {
-  if (!sort || sort.key !== key) return "↑↓";
-  return sort.dir === "asc" ? "↑" : "↓";
-}
-
 type GameListProps = {
   status: "loading" | "ready" | "error";
   hasGames: boolean;
@@ -35,75 +26,6 @@ type GameListProps = {
   onOpen: (game: Game, index: number) => void;
   onEdit: (game: Game, index: number) => void;
 };
-
-function SortPills({
-  title,
-  sort,
-  showTags,
-  onSort,
-}: {
-  title: string;
-  sort: SectionSort | null;
-  showTags: boolean;
-  onSort: (key: SortKey) => void;
-}) {
-  return (
-    <div className="section-sort" role="group" aria-label={`Sort ${title}`}>
-      {SORTS.map((item) => {
-        if (item.key === "tags" && !showTags) return null;
-        const pressed = sort?.key === item.key;
-        const dir = pressed ? (sort.dir === "asc" ? "ascending" : "descending") : "";
-        return (
-          <button
-            key={item.key}
-            type="button"
-            className="sort-pill"
-            aria-pressed={pressed}
-            aria-label={
-              pressed ? `Sort ${title} by ${item.label}, ${dir}` : `Sort ${title} by ${item.label}`
-            }
-            onClick={() => onSort(item.key)}
-          >
-            {item.label}
-            <span aria-hidden="true">{sortMark(sort, item.key)}</span>
-          </button>
-        );
-      })}
-    </div>
-  );
-}
-
-function alignColumns(root: HTMLElement) {
-  const stacked = document.documentElement.dataset.view !== "list";
-  const grids = root.querySelectorAll<HTMLUListElement>(".grid");
-  for (const grid of grids) {
-    const items = [...grid.children] as HTMLElement[];
-    for (const item of items) item.style.transform = "";
-    if (!stacked || items.length < 2) continue;
-    const rects = items.map((item) => item.getBoundingClientRect());
-    const groups = new Map<number, number[]>();
-    rects.forEach((rect, index) => {
-      const left = Math.round(rect.left);
-      const indexes = groups.get(left) ?? [];
-      indexes.push(index);
-      groups.set(left, indexes);
-    });
-    if (groups.size < 2) continue;
-    let maxBottom = 0;
-    const columns = [...groups.values()].map((indexes) => {
-      const bottom = Math.max(...indexes.map((index) => rects[index].bottom));
-      if (bottom > maxBottom) maxBottom = bottom;
-      return { indexes, bottom };
-    });
-    for (const column of columns) {
-      const shift = Math.round(maxBottom - column.bottom);
-      if (shift <= 1) continue;
-      for (const index of column.indexes) {
-        items[index].style.transform = `translateY(${shift}px)`;
-      }
-    }
-  }
-}
 
 export function GameList({
   status,
@@ -117,43 +39,7 @@ export function GameList({
 }: GameListProps) {
   const [sorts, setSorts] = useState<Record<string, SectionSort | null>>({});
   const sectionsRef = useRef<HTMLDivElement>(null);
-
-  useLayoutEffect(() => {
-    const root = sectionsRef.current;
-    if (!root) return;
-    let alive = true;
-    alignColumns(root);
-    let width = root.clientWidth;
-    let frame = 0;
-    const run = () => {
-      if (!alive) return;
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => {
-        if (alive) alignColumns(root);
-      });
-    };
-    const resize = new ResizeObserver(() => {
-      if (root.clientWidth === width) return;
-      width = root.clientWidth;
-      run();
-    });
-    resize.observe(root);
-    const view = new MutationObserver(run);
-    view.observe(document.documentElement, {
-      attributes: true,
-      attributeFilter: ["data-view"],
-    });
-    void document.fonts?.ready.then(run);
-    return () => {
-      alive = false;
-      cancelAnimationFrame(frame);
-      resize.disconnect();
-      view.disconnect();
-      for (const item of root.querySelectorAll<HTMLElement>(".grid > li")) {
-        item.style.transform = "";
-      }
-    };
-  }, [groups, sorts, games, columns, roles, status]);
+  useAlignBoxColumns(sectionsRef, { status, groups, games, columns, roles, sorts });
 
   if (status === "loading") {
     return (
@@ -208,7 +94,7 @@ export function GameList({
                   title={group.title}
                   sort={sort?.key === "tags" && !showTags ? null : sort}
                   showTags={showTags}
-                  onSort={(key) =>
+                  onSort={(key: SortKey) =>
                     setSorts((current) => ({
                       ...current,
                       [group.title]: nextSectionSort(current[group.title] ?? null, key),

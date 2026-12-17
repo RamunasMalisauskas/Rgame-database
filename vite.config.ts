@@ -2,6 +2,18 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import react from '@vitejs/plugin-react'
 import { defineConfig, type Connect, type Plugin } from 'vite'
 
+function catalogItems(text: string, limit: number): string {
+  try {
+    const payload: unknown = JSON.parse(text)
+    if (!payload || typeof payload !== 'object' || !('items' in payload)) return ''
+    const items = payload.items
+    if (!Array.isArray(items)) return ''
+    return JSON.stringify({ items: items.slice(0, limit) })
+  } catch {
+    return ''
+  }
+}
+
 const CATALOG_PATH = '/catalog/v1/items/suggest'
 const CATALOG_ORIGIN = 'https://tablearchive.dev'
 const MAX_QUERY = 80
@@ -37,9 +49,10 @@ function catalogSuggest(
   void fetch(target, { signal: controller.signal, redirect: 'manual' })
     .then(async (response) => {
       const text = response.status === 200 ? await response.text() : ''
-      res.statusCode = response.status === 200 && text.length <= MAX_BODY ? 200 : 502
+      const body = text.length <= MAX_BODY ? catalogItems(text, limit) : ''
+      res.statusCode = body ? 200 : 502
       res.setHeader('content-type', 'application/json; charset=utf-8')
-      res.end(res.statusCode === 200 ? text : JSON.stringify({ items: [] }))
+      res.end(body || JSON.stringify({ items: [] }))
     })
     .catch(() => {
       if (res.writableEnded) return

@@ -70,7 +70,7 @@ function findColumn(columns: string[], candidates: string[]): string | null {
 export function normalizeGame(raw: Record<string, unknown>): Game {
   const game: Record<string, CellValue> = {};
   for (const [key, value] of Object.entries(raw)) {
-    if (!key) continue;
+    if (!key || key === "__proto__" || key === "constructor" || key === "prototype") continue;
     game[key] = coerce(value);
   }
   const idKey = Object.keys(game).find((key) => normalizeKey(key) === "id");
