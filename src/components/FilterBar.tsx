@@ -135,7 +135,7 @@ export function FilterBar({
               setList(next === "list");
             }}
           >
-            {list ? "Show as cards" : "Show as list"}
+            {list ? "Show as box" : "Show as list"}
           </button>
         </div>
       </div>

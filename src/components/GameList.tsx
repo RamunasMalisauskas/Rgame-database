@@ -2,6 +2,7 @@ import { useState } from "react";
 import { GameCard } from "./GameCard.tsx";
 import { gameKey } from "../lib/gameFunctions.ts";
 import {
+  boxFor,
   groupHasTags,
   nextSectionSort,
   sectionId,
@@ -117,6 +118,7 @@ export function GameList({
         const headingId = sectionId(group.title);
         const sort = sorts[group.title] ?? null;
         const showTags = groupHasTags(group.games, columns, roles);
+        const seen = new Set<string>();
         const ordered = sortLocationGames(
           group.games,
           sort?.key === "tags" && !showTags ? null : sort,
@@ -147,16 +149,20 @@ export function GameList({
               <p>{group.games.length}</p>
             </div>
             <ul className="grid">
-              {ordered.map((game) => {
-                const index = indexOfGame.get(game) ?? -1;
+              {ordered.flatMap((game) => {
+                const box = boxFor(game, ordered, games, roles);
+                if (!box || (box.main.id !== "" && seen.has(box.main.id))) return [];
+                if (box.main.id) seen.add(box.main.id);
+                const index = indexOfGame.get(box.main) ?? -1;
                 return (
                   <GameCard
-                    key={gameKey(game, index)}
-                    game={game}
+                    key={gameKey(box.main, index)}
+                    game={box.main}
+                    boxGames={box.contents}
                     columns={columns}
                     roles={roles}
-                    onOpen={() => onOpen(game, index)}
-                    onEdit={() => onEdit(game, index)}
+                    onOpen={(item) => onOpen(item, indexOfGame.get(item) ?? -1)}
+                    onEdit={(item) => onEdit(item, indexOfGame.get(item) ?? -1)}
                   />
                 );
               })}

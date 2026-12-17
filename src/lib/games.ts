@@ -244,6 +244,98 @@ export function tagsWithCombined(value: string, link: string | null): string {
   return tags.join(", ");
 }
 
+function combinedLink(game: Game, roles: ColumnRoles): string | null {
+  if (!roles.tag) return null;
+  return combinedLinkOf(textOf(game[roles.tag]));
+}
+
+export function combinedGroup(
+  game: Game,
+  games: Game[],
+  roles: ColumnRoles,
+): Game[] {
+  if (!game.id || !roles.tag) return [game];
+  const byId = new Map<string, Game>();
+  for (const item of games) {
+    if (item.id) byId.set(item.id, item);
+  }
+  if (!byId.has(game.id)) byId.set(game.id, game);
+  const seen = new Set<string>();
+  const queue = [game.id];
+  const members: Game[] = [];
+  while (queue.length > 0) {
+    const id = queue.shift();
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+    const current = byId.get(id);
+    if (current) members.push(current);
+    const link = current ? combinedLink(current, roles) : "";
+    if (link && !seen.has(link)) queue.push(link);
+    for (const other of byId.values()) {
+      if (seen.has(other.id)) continue;
+      if (combinedLink(other, roles) === id) queue.push(other.id);
+    }
+  }
+  return members.length > 0 ? members : [game];
+}
+
+function publishedYear(game: Game, roles: ColumnRoles): number | null {
+  const matches = [...titleOf(game, roles).matchAll(/\((\d{1,4})\)/g)];
+  if (matches.length === 0) return null;
+  const year = Number(matches[matches.length - 1]?.[1]);
+  return Number.isFinite(year) ? year : null;
+}
+
+export function compareGameAge(
+  a: Game,
+  b: Game,
+  roles: ColumnRoles,
+): number {
+  const left = publishedYear(a, roles);
+  const right = publishedYear(b, roles);
+  if (left !== null && right !== null && left !== right) return left - right;
+  if (left !== null && right === null) return -1;
+  if (left === null && right !== null) return 1;
+  return titleOf(a, roles).localeCompare(titleOf(b, roles), undefined, {
+    sensitivity: "base",
+    numeric: true,
+  });
+}
+
+export function oldestGame(games: Game[], roles: ColumnRoles): Game | null {
+  if (games.length === 0) return null;
+  return games.reduce((oldest, game) =>
+    compareGameAge(game, oldest, roles) < 0 ? game : oldest,
+  );
+}
+
+export function expansionLabel(title: string): string {
+  const bare = title.replace(/\s*\(\d{1,4}\)\s*$/, "").trim();
+  const colon = bare.indexOf(":");
+  if (colon === -1) return bare;
+  const rest = bare.slice(colon + 1).trim();
+  return rest || bare;
+}
+
+export function boxFor(
+  game: Game,
+  sectionGames: Game[],
+  games: Game[],
+  roles: ColumnRoles,
+): { main: Game; contents: Game[] } | null {
+  const members = combinedGroup(game, games, roles);
+  const main = members.length >= 2 ? oldestGame(members, roles) : game;
+  if (!main) return null;
+  const mainInSection = sectionGames.some((item) => item.id === main.id);
+  if (mainInSection && game.id !== main.id) return null;
+  return {
+    main,
+    contents: members
+      .filter((item) => item.id !== main.id)
+      .sort((a, b) => compareGameAge(a, b, roles)),
+  };
+}
+
 export function columnNamed(
   columns: string[],
   name: string,
