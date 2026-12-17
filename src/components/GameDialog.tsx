@@ -1,6 +1,7 @@
 import { useEffect, useId, useState, type FormEvent } from 'react'
 import { NameSuggest } from './NameSuggest.tsx'
 import {
+  combinedLinkOf,
   draftFromGame,
   emptyDraft,
   formatCell,
@@ -9,8 +10,10 @@ import {
   isYesNoColumn,
   labelFor,
   locationChoices,
+  tagsWithCombined,
   textOf,
   titleOf,
+  userTagText,
   yesNoLabel,
   yesNoValue,
   type ColumnRoles,
@@ -52,11 +55,16 @@ export function GameDialog({
 }: GameDialogProps) {
   const titleId = useId()
   const tagListId = useId()
-  const [draft, setDraft] = useState<Record<string, string>>(() =>
-    game ? draftFromGame(game, columns) : emptyDraft(columns),
+  const [draft, setDraft] = useState<Record<string, string>>(() => {
+    const next = game ? draftFromGame(game, columns) : emptyDraft(columns)
+    if (roles.tag && next[roles.tag]) next[roles.tag] = userTagText(next[roles.tag])
+    return next
+  })
+  const [combinedLink, setCombinedLink] = useState<string | null>(() =>
+    roles.tag && game ? combinedLinkOf(textOf(game[roles.tag])) : null,
   )
   const [tagValue, setTagValue] = useState(() =>
-    roles.tag && game ? textOf(game[roles.tag]) : '',
+    roles.tag && game ? userTagText(textOf(game[roles.tag])) : '',
   )
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [formError, setFormError] = useState('')
@@ -71,7 +79,7 @@ export function GameDialog({
 
   const fields = columns.filter((column) => column !== roles.id)
   const title = mode === 'create' ? 'Add a game' : game ? titleOf(game, roles) : 'Game'
-  const savedTag = roles.tag && game ? textOf(game[roles.tag]) : ''
+  const savedTag = roles.tag && game ? userTagText(textOf(game[roles.tag])) : ''
   const canIdentify = Boolean(game?.id)
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -87,6 +95,7 @@ export function GameDialog({
     }
     const payload: Record<string, string> = {}
     for (const column of fields) payload[column] = draft[column] ?? ''
+    if (roles.tag) payload[roles.tag] = tagsWithCombined(payload[roles.tag] ?? '', combinedLink)
     setFormError('')
     onSave(payload)
   }
@@ -130,15 +139,34 @@ export function GameDialog({
                 className="tag-form"
                 onSubmit={(event) => {
                   event.preventDefault()
-                  onSaveTag(tagValue.trim())
+                  onSaveTag(tagsWithCombined(tagValue.trim(), combinedLink))
                 }}
               >
                 <label htmlFor="tag-editor">Tag</label>
+                {combinedLink !== null ? (
+                  <p className="tag-pills">
+                    <span className="tag-pill">
+                      Combined
+                      <button
+                        type="button"
+                        aria-label="Remove Combined"
+                        disabled={!canIdentify || busy}
+                        onClick={() => {
+                          setCombinedLink(null)
+                          onSaveTag(tagsWithCombined(tagValue.trim(), null))
+                        }}
+                      >
+                        ×
+                      </button>
+                    </span>
+                  </p>
+                ) : null}
                 <div className="tag-row">
                   <input
                     id="tag-editor"
                     list={tagListId}
                     value={tagValue}
+                    placeholder="Add a tag"
                     disabled={!canIdentify || busy}
                     onChange={(event) => setTagValue(event.target.value)}
                   />
@@ -230,6 +258,21 @@ export function GameDialog({
                 )}
               </label>
             ))}
+            {mode === 'edit' && combinedLink !== null ? (
+              <p className="tag-pills">
+                <span className="tag-pill">
+                  Combined
+                  <button
+                    type="button"
+                    aria-label="Remove Combined"
+                    disabled={busy}
+                    onClick={() => setCombinedLink(null)}
+                  >
+                    ×
+                  </button>
+                </span>
+              </p>
+            ) : null}
             {formError ? <p className="form-error" role="alert">{formError}</p> : null}
             {error ? <p className="form-error" role="alert">{error}</p> : null}
             <div className="dialog-actions">

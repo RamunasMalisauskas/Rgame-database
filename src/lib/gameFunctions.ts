@@ -8,11 +8,14 @@ import {
 } from './api.ts'
 import {
   columnsFromGames,
+  combinedLinkOf,
   isPreordered,
   locationSection,
   sectionForGame,
   splitTags,
+  tagsWithCombined,
   textOf,
+  userTagText,
   type ColumnRoles,
 } from './games.ts'
 import type { ColumnSource, Game } from '../types.ts'
@@ -71,13 +74,31 @@ export function editGame(game: Game, index: number, store: Pick<GameStore, 'setW
   store.setPanel({ mode: 'edit', key: gameKey(game, index) })
 }
 
-export async function saveTag(nextTag: string, store: GameStore): Promise<void> {
-  if (!store.selected?.id) return
+export async function saveTag(
+  nextTag: string,
+  games: Game[],
+  roles: ColumnRoles,
+  store: GameStore,
+): Promise<void> {
+  const current = store.selected
+  if (!current?.id) return
+  const tagColumn = roles.tag
+  const previousLink = tagColumn ? combinedLinkOf(textOf(current[tagColumn])) : null
+  const nextLink = combinedLinkOf(nextTag)
   store.setBusy(true)
   store.setWriteError('')
   try {
-    const saved = await updateTag(store.selected.id, nextTag, store.selected)
-    store.setGames((current) => replaceGame(current, saved))
+    const saved = await updateTag(current.id, nextTag, current)
+    store.setGames((list) => replaceGame(list, saved))
+    if (tagColumn && previousLink && previousLink !== current.id && nextLink === null) {
+      const partner = games.find((game) => game.id === previousLink)
+      const partnerLink = partner ? combinedLinkOf(textOf(partner[tagColumn])) : null
+      if (partner && tagColumn && partnerLink === current.id) {
+        const cleared = tagsWithCombined(userTagText(textOf(partner[tagColumn])), null)
+        const savedPartner = await updateTag(partner.id, cleared, partner)
+        store.setGames((list) => replaceGame(list, savedPartner))
+      }
+    }
   } catch (error) {
     store.setWriteError(error instanceof Error ? error.message : 'Could not update the tag.')
   } finally {

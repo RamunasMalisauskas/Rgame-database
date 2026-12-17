@@ -221,6 +221,29 @@ export function splitTags(value: string): string[] {
     .filter(Boolean);
 }
 
+const COMBINED_TAG = /^combined(?:#([^,]*))?$/i;
+
+export function combinedLinkOf(value: string): string | null {
+  for (const tag of splitTags(value)) {
+    const match = COMBINED_TAG.exec(tag);
+    if (!match) continue;
+    return match[1]?.trim() ?? "";
+  }
+  return null;
+}
+
+export function userTagText(value: string): string {
+  return splitTags(value)
+    .filter((tag) => !COMBINED_TAG.test(tag))
+    .join(", ");
+}
+
+export function tagsWithCombined(value: string, link: string | null): string {
+  const tags = splitTags(value).filter((tag) => !COMBINED_TAG.test(tag));
+  if (link !== null) tags.push(link ? `Combined#${link}` : "Combined");
+  return tags.join(", ");
+}
+
 export function columnNamed(
   columns: string[],
   name: string,
@@ -345,7 +368,15 @@ export function pillsFor(
   columns: string[],
   roles: ColumnRoles,
 ): string[] {
-  const tags = roles.tag ? splitTags(textOf(game[roles.tag])) : [];
+  const seen = new Set<string>();
+  const tags = (roles.tag ? splitTags(textOf(game[roles.tag])) : [])
+    .map((tag) => (COMBINED_TAG.test(tag) ? "Combined" : tag))
+    .filter((tag) => {
+      const key = tag.toLowerCase();
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
   const place = friendLocationTag(game, roles);
   const sellColumn = columnNamed(columns, "willingtosell");
   const playedColumn = columnNamed(columns, "played");
@@ -378,7 +409,11 @@ function sortedTags(tags: Iterable<string>): string[] {
 export function storedTags(games: Game[], roles: ColumnRoles): string[] {
   if (!roles.tag) return [];
   const tags: string[] = [];
-  for (const game of games) tags.push(...splitTags(textOf(game[roles.tag])));
+  for (const game of games) {
+    tags.push(
+      ...splitTags(textOf(game[roles.tag])).filter((tag) => !COMBINED_TAG.test(tag)),
+    );
+  }
   return sortedTags(tags);
 }
 

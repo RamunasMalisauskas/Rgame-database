@@ -213,7 +213,7 @@ function App() {
             if (panel.mode === "detail")
               setPanel({ mode: "edit", key: panel.key });
           }}
-          onSaveTag={(nextTag) => void saveTag(nextTag, store)}
+          onSaveTag={(nextTag) => void saveTag(nextTag, games, roles, store)}
           onSave={(draft) => void saveGame(draft, store)}
           onDelete={() => void removeGame(store)}
         />
