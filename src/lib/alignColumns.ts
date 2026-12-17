@@ -48,13 +48,14 @@ type AlignInputs = {
   columns: unknown;
   roles: unknown;
   sorts: unknown;
+  order?: unknown;
 };
 
 export function useAlignBoxColumns(
   rootRef: RefObject<HTMLElement | null>,
   inputs: AlignInputs,
 ): void {
-  const { status, groups, games, columns, roles, sorts } = inputs;
+  const { status, groups, games, columns, roles, sorts, order } = inputs;
 
   useLayoutEffect(() => {
     const root = rootRef.current;
@@ -91,5 +92,5 @@ export function useAlignBoxColumns(
         item.style.transform = "";
       }
     };
-  }, [rootRef, status, groups, games, columns, roles, sorts]);
+  }, [rootRef, status, groups, games, columns, roles, sorts, order]);
 }

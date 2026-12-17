@@ -317,12 +317,17 @@ export function expansionLabel(title: string): string {
   return rest || bare;
 }
 
+export type GameBox = {
+  main: Game;
+  contents: Game[];
+};
+
 export function boxFor(
   game: Game,
   sectionGames: Game[],
   games: Game[],
   roles: ColumnRoles,
-): { main: Game; contents: Game[] } | null {
+): GameBox | null {
   const members = combinedGroup(game, games, roles);
   const main = members.length >= 2 ? oldestGame(members, roles) : game;
   if (!main) return null;
@@ -334,6 +339,56 @@ export function boxFor(
       .filter((item) => item.id !== main.id)
       .sort((a, b) => compareGameAge(a, b, roles)),
   };
+}
+
+export function boxesFor(
+  sectionGames: Game[],
+  games: Game[],
+  roles: ColumnRoles,
+): GameBox[] {
+  const seen = new Set<string>();
+  const boxes: GameBox[] = [];
+  for (const game of sectionGames) {
+    const box = boxFor(game, sectionGames, games, roles);
+    if (!box || (box.main.id !== "" && seen.has(box.main.id))) continue;
+    if (box.main.id) seen.add(box.main.id);
+    boxes.push(box);
+  }
+  return boxes;
+}
+
+export function patchForLocation(
+  game: Game,
+  title: string,
+  roles: ColumnRoles,
+): Record<string, string> | null {
+  if (!roles.location) return null;
+  const patch: Record<string, string> = { [roles.location]: title };
+  if (!roles.tag) return patch;
+  const current = textOf(game[roles.tag]);
+  const link = combinedLinkOf(current);
+  const tags = splitTags(userTagText(current)).filter(
+    (tag) => tag.toLowerCase() !== "preordered",
+  );
+  if (title === "Preordered") tags.push("preordered");
+  patch[roles.tag] = tagsWithCombined(tags.join(", "), link);
+  return patch;
+}
+
+export function locationGroupsForDrop(
+  groups: LocationGroup[],
+  dragging: boolean,
+): LocationGroup[] {
+  if (!dragging) return groups;
+  const byTitle = new Map(groups.map((group) => [group.title, group]));
+  const known = new Set<string>(LOCATIONS);
+  const extras = groups.filter((group) => !known.has(group.title));
+  return [
+    ...LOCATIONS.map(
+      (title) => byTitle.get(title) ?? { title, games: [] as Game[] },
+    ),
+    ...extras,
+  ];
 }
 
 export function columnNamed(

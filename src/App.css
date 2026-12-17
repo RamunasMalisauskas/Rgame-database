@@ -181,9 +181,40 @@
   padding: 1.25rem 1.35rem;
   text-align: left;
   background: var(--surface);
-  /* border: 2px solid;
-  border-color: var(--edge-light) var(--edge-dark) var(--edge-dark)
-    var(--edge-light); */
+  cursor: grab;
+}
+
+.game-card.dragging {
+  opacity: 0.45;
+  cursor: grabbing;
+}
+
+.game-card.drop-before {
+  box-shadow: inset 0 3px 0 var(--accent-2);
+}
+
+.game-card.drop-after {
+  box-shadow: inset 0 -3px 0 var(--accent-2);
+}
+
+.location-section.drop-over {
+  outline: 2px dashed var(--accent-2);
+  outline-offset: 6px;
+}
+
+.drop-empty {
+  min-height: 4.5rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px dashed var(--line);
+  color: var(--text-muted);
+  font-size: 0.8125rem;
+}
+
+.location-nav a.drop-over {
+  outline: 2px dashed var(--accent-2);
+  outline-offset: 2px;
 }
 
 .game-card:hover {
@@ -204,7 +235,6 @@
   flex-direction: column;
   align-items: flex-start;
   gap: 0.85rem;
-  cursor: pointer;
 }
 
 .card-open:focus-visible {
@@ -219,6 +249,12 @@
   gap: 0.35rem;
   max-width: 100%;
   min-width: 0;
+}
+
+.card-title-open,
+.card-edit,
+.box-game {
+  cursor: pointer;
 }
 
 .card-title-open {

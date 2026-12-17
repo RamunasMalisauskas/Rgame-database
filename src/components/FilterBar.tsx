@@ -76,7 +76,10 @@ export function FilterBar({
           <label className="field">Location</label>
           {groups.map((group) => (
             <div className="location-item" key={group.title}>
-              <a href={`#${sectionId(group.title)}`}>
+              <a
+                href={`#${sectionId(group.title)}`}
+                data-location-drop={group.title}
+              >
                 {group.title}
                 <span className="badge">{group.games.length}</span>
               </a>

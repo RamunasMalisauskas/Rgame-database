@@ -8,9 +8,11 @@ import {
 } from './api.ts'
 import {
   columnsFromGames,
+  combinedGroup,
   combinedLinkOf,
   isPreordered,
   locationSection,
+  patchForLocation,
   sectionForGame,
   splitTags,
   tagsWithCombined,
@@ -180,6 +182,48 @@ export async function renameLocation(
       const noun = skipped === 1 ? 'game has' : 'games have'
       store.setWriteError(`${skipped} ${noun} no id, so the sheet could not update ${skipped === 1 ? 'it' : 'them'}.`)
       return false
+    }
+    return true
+  } catch (error) {
+    store.setWriteError(explainWriteError('update', error))
+    return false
+  } finally {
+    store.setBusy(false)
+  }
+}
+
+export async function moveBox(
+  game: Game,
+  title: string,
+  games: Game[],
+  roles: ColumnRoles,
+  store: Pick<GameStore, 'setGames' | 'setBusy' | 'setWriteError'>,
+): Promise<boolean> {
+  if (!roles.location) return false
+  const members = combinedGroup(game, games, roles).filter((item) => item.id)
+  const pending = members.filter((item) => {
+    const patch = patchForLocation(item, title, roles)
+    if (!patch) return false
+    return Object.entries(patch).some(([key, value]) => textOf(item[key]) !== value)
+  })
+  if (pending.length === 0) return true
+
+  store.setBusy(true)
+  store.setWriteError('')
+  store.setGames((list) =>
+    list.map((item) => {
+      const patch = pending.some((member) => member.id === item.id)
+        ? patchForLocation(item, title, roles)
+        : null
+      return patch ? { ...item, ...patch } : item
+    }),
+  )
+  try {
+    for (const item of pending) {
+      const patch = patchForLocation(item, title, roles)
+      if (!patch) continue
+      const saved = await updateGame(item.id, patch, item)
+      store.setGames((list) => replaceGame(list, saved))
     }
     return true
   } catch (error) {

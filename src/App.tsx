@@ -8,6 +8,7 @@ import {
   libraryCount,
   loadErrorMessage,
   locationRenameDetail,
+  moveBox,
   openGame,
   removeGame,
   renameLocation,
@@ -180,6 +181,12 @@ function App() {
             </div>
           ) : null}
 
+          {writeError && panel.mode === "closed" ? (
+            <div className="banner" role="alert">
+              <p>{writeError}</p>
+            </div>
+          ) : null}
+
           <GameList
             status={status}
             hasGames={games.length > 0}
@@ -187,8 +194,12 @@ function App() {
             games={games}
             columns={columns}
             roles={roles}
+            canDrag={status === "ready" && !busy}
             onOpen={(game, index) => openGame(game, index, store)}
             onEdit={(game, index) => editGame(game, index, store)}
+            onMove={(game, location) =>
+              void moveBox(game, location, games, roles, store)
+            }
           />
         </main>
       </div>

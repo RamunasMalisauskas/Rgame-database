@@ -1,3 +1,4 @@
+import type { DragEvent, MouseEvent } from "react";
 import {
   columnNamed,
   expansionLabel,
@@ -14,8 +15,15 @@ type GameCardProps = {
   boxGames: Game[];
   columns: string[];
   roles: ColumnRoles;
+  canDrag: boolean;
+  dragging: boolean;
+  dropSide: "before" | "after" | null;
   onOpen: (game: Game) => void;
   onEdit: (game: Game) => void;
+  onDragStart: (event: DragEvent<HTMLLIElement>) => void;
+  onDragEnd: () => void;
+  onDragOver: (event: DragEvent<HTMLLIElement>) => void;
+  onDrop: (event: DragEvent<HTMLLIElement>) => void;
 };
 
 function shownPills(game: Game, columns: string[], roles: ColumnRoles): string[] {
@@ -31,31 +39,67 @@ function hidesRating(pills: string[]): boolean {
   );
 }
 
+function keepClick(event: MouseEvent<HTMLElement>) {
+  event.stopPropagation();
+}
+
 export function GameCard({
   game,
   boxGames,
   columns,
   roles,
+  canDrag,
+  dragging,
+  dropSide,
   onOpen,
   onEdit,
+  onDragStart,
+  onDragEnd,
+  onDragOver,
+  onDrop,
 }: GameCardProps) {
   const title = titleOf(game, roles);
   const ratingColumn = columnNamed(columns, "rating");
   const rating = ratingColumn ? textOf(game[ratingColumn]).trim() : "";
   const pills = shownPills(game, columns, roles);
   const showRating = Boolean(ratingColumn) && !hidesRating(pillsFor(game, columns, roles));
+  const className = [
+    "card",
+    "game-card",
+    dragging ? "dragging" : "",
+    dropSide === "before" ? "drop-before" : "",
+    dropSide === "after" ? "drop-after" : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
 
   return (
-    <li className="card game-card">
+    <li
+      className={className}
+      draggable={canDrag}
+      aria-grabbed={dragging}
+      onDragStart={onDragStart}
+      onDragEnd={onDragEnd}
+      onDragOver={onDragOver}
+      onDrop={onDrop}
+    >
       <div className="card-face">
         <div className="card-title-row">
-          <button type="button" className="card-title-open" onClick={() => onOpen(game)}>
+          <button
+            type="button"
+            className="card-title-open"
+            draggable={false}
+            onMouseDown={keepClick}
+            onClick={() => onOpen(game)}
+          >
             <span className="card-title">{title}</span>
           </button>
           <button
             type="button"
             className="btn secondary card-edit"
+            draggable={false}
             aria-label={`Edit ${title}`}
+            onMouseDown={keepClick}
             onClick={() => onEdit(game)}
           >
             <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -64,7 +108,7 @@ export function GameCard({
           </button>
         </div>
         {showRating || pills.length > 0 ? (
-          <button type="button" className="card-open" onClick={() => onOpen(game)}>
+          <div className="card-open">
             {showRating && ratingColumn ? (
               <span className="card-rating">
                 <span className="rating-pill">{rating || "—"}</span>
@@ -80,7 +124,7 @@ export function GameCard({
                 ))}
               </span>
             ) : null}
-          </button>
+          </div>
         ) : null}
       </div>
       {boxGames.length > 0 ? (
@@ -90,21 +134,27 @@ export function GameCard({
             const itemRating = ratingColumn ? textOf(item[ratingColumn]).trim() : "";
             return (
               <li key={item.id} className="box-game-row">
-                <button type="button" className="box-game" onClick={() => onOpen(item)}>
+                <button
+                  type="button"
+                  className="box-game"
+                  draggable={false}
+                  onMouseDown={keepClick}
+                  onClick={() => onOpen(item)}
+                >
                   <span className="box-game-title">{expansionLabel(titleOf(item, roles))}</span>
-                  {ratingColumn && !hidesRating(pillsFor(item, columns, roles)) ? (
-                    <span className="box-game-rating">{itemRating || "—"}</span>
-                  ) : null}
-                  {itemPills.length > 0 ? (
-                    <span className="card-pills">
-                      {itemPills.map((tag) => (
-                        <span key={tag} className="pill">
-                          {tag}
-                        </span>
-                      ))}
-                    </span>
-                  ) : null}
                 </button>
+                {ratingColumn && !hidesRating(pillsFor(item, columns, roles)) ? (
+                  <span className="box-game-rating">{itemRating || "—"}</span>
+                ) : null}
+                {itemPills.length > 0 ? (
+                  <span className="card-pills">
+                    {itemPills.map((tag) => (
+                      <span key={tag} className="pill">
+                        {tag}
+                      </span>
+                    ))}
+                  </span>
+                ) : null}
               </li>
             );
           })}
