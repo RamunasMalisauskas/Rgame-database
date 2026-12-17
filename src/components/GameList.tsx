@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { GameCard } from "./GameCard.tsx";
 import { gameKey } from "../lib/gameFunctions.ts";
 import {
@@ -73,6 +73,38 @@ function SortPills({
   );
 }
 
+function alignColumns(root: HTMLElement) {
+  const stacked = document.documentElement.dataset.view !== "list";
+  const grids = root.querySelectorAll<HTMLUListElement>(".grid");
+  for (const grid of grids) {
+    const items = [...grid.children] as HTMLElement[];
+    for (const item of items) item.style.transform = "";
+    if (!stacked || items.length < 2) continue;
+    const rects = items.map((item) => item.getBoundingClientRect());
+    const groups = new Map<number, number[]>();
+    rects.forEach((rect, index) => {
+      const left = Math.round(rect.left);
+      const indexes = groups.get(left) ?? [];
+      indexes.push(index);
+      groups.set(left, indexes);
+    });
+    if (groups.size < 2) continue;
+    let maxBottom = 0;
+    const columns = [...groups.values()].map((indexes) => {
+      const bottom = Math.max(...indexes.map((index) => rects[index].bottom));
+      if (bottom > maxBottom) maxBottom = bottom;
+      return { indexes, bottom };
+    });
+    for (const column of columns) {
+      const shift = Math.round(maxBottom - column.bottom);
+      if (shift <= 1) continue;
+      for (const index of column.indexes) {
+        items[index].style.transform = `translateY(${shift}px)`;
+      }
+    }
+  }
+}
+
 export function GameList({
   status,
   hasGames,
@@ -84,6 +116,44 @@ export function GameList({
   onEdit,
 }: GameListProps) {
   const [sorts, setSorts] = useState<Record<string, SectionSort | null>>({});
+  const sectionsRef = useRef<HTMLDivElement>(null);
+
+  useLayoutEffect(() => {
+    const root = sectionsRef.current;
+    if (!root) return;
+    let alive = true;
+    alignColumns(root);
+    let width = root.clientWidth;
+    let frame = 0;
+    const run = () => {
+      if (!alive) return;
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        if (alive) alignColumns(root);
+      });
+    };
+    const resize = new ResizeObserver(() => {
+      if (root.clientWidth === width) return;
+      width = root.clientWidth;
+      run();
+    });
+    resize.observe(root);
+    const view = new MutationObserver(run);
+    view.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["data-view"],
+    });
+    void document.fonts?.ready.then(run);
+    return () => {
+      alive = false;
+      cancelAnimationFrame(frame);
+      resize.disconnect();
+      view.disconnect();
+      for (const item of root.querySelectorAll<HTMLElement>(".grid > li")) {
+        item.style.transform = "";
+      }
+    };
+  }, [groups, sorts, games, columns, roles, status]);
 
   if (status === "loading") {
     return (
@@ -113,7 +183,7 @@ export function GameList({
   const indexOfGame = new Map(games.map((game, index) => [game, index]));
 
   return (
-    <div className="sections">
+    <div className="sections" ref={sectionsRef}>
       {groups.map((group) => {
         const headingId = sectionId(group.title);
         const sort = sorts[group.title] ?? null;

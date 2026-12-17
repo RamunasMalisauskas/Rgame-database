@@ -161,16 +161,21 @@
 }
 
 .grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-  gap: 1.15rem;
+  column-width: 280px;
+  column-gap: 1.15rem;
   list-style: none;
   padding: 0;
   margin: 0;
 }
 
+.grid > li {
+  break-inside: avoid;
+  width: 100%;
+  margin: 0 0 1.15rem;
+}
+
 .game-card {
-  display: flex;
+  display: inline-flex;
   flex-direction: column;
   gap: 1rem;
   padding: 1.25rem 1.35rem;
@@ -368,11 +373,19 @@
 }
 
 :root[data-view="list"] .grid {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  display: grid;
+  column-width: auto;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.5rem 0.75rem;
 }
 
+:root[data-view="list"] .grid > li {
+  width: auto;
+  margin: 0;
+}
+
 :root[data-view="list"] .game-card {
+  display: flex;
   flex-direction: row;
   flex-wrap: wrap;
   align-items: center;
@@ -640,12 +653,6 @@
 .form-error {
   color: var(--danger);
   font-size: 0.8125rem;
-}
-
-@media (max-width: 720px) {
-  :root[data-view="list"] .grid {
-    grid-template-columns: 1fr;
-  }
 }
 
 @media (max-width: 640px) {
